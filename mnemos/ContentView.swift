@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import SwiftData
 
 struct ContentView: View {
     @State private var selection: SidebarItem? = .home
@@ -69,4 +70,5 @@ struct ContentDetailView: View {
 
 #Preview {
     ContentView()
+        .modelContainer(for: [StudyDeck.self, StudyCard.self], inMemory: true)
 }

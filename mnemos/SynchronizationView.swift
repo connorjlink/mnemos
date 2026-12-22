@@ -71,118 +71,119 @@ struct SynchronizationView: View {
     }
     
     private var unauthenticatedView: some View {
-        ContentUnavailableView {
-            Label("Connect to AnkiWeb", systemImage: "arrow.triangle.2.circlepath.icloud")
-        } description: {
-            Text("mnemos is a dedicated study client. Sign in with your AnkiWeb account to download your decks and keep your review history synchronized across devices.")
-                .frame(maxWidth: 420)
-        } actions: {
-            VStack(spacing: 12) {
-                Button {
-                    isShowingLogin = true
-                } label: {
-                    Text("Sign In")
-                        .frame(minWidth: 180)
+        ScrollView {
+            PageContent {
+                PageHeaderCard(
+                    icon: "arrow.triangle.2.circlepath.icloud",
+                    title: "Synchronization",
+                    subtitle: "Connect to AnkiWeb to keep your decks and study progress up to date.",
+                    iconColor: .blue
+                )
+
+                VStack(spacing: 12) {
+                    Button {
+                        isShowingLogin = true
+                    } label: {
+                        Text("Sign In")
+                            .frame(minWidth: 180)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+
+                    #if DEBUG
+                    Button("Preview Signed-In State") {
+                        isLoggedIn = true
+                        loginEmail = "connor@example.com"
+                        syncStatus = .completed(Date().addingTimeInterval(-3600))
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    #endif
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                
-                #if DEBUG
-                Button("Preview Signed-In State") {
-                    isLoggedIn = true
-                    loginEmail = "connor@example.com"
-                    syncStatus = .completed(Date().addingTimeInterval(-3600))
-                }
-                .buttonStyle(.borderless)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                #endif
+                .frame(maxWidth: .infinity)
             }
-            .padding(.top, 8)
         }
     }
     
     private var authenticatedView: some View {
-        Form {
-            Section {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 12) {
-                        statusIcon
-                        
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(statusTitle)
-                                .font(.headline)
-                            Text(statusSubtitle)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+        ScrollView {
+            PageContent {
+                PageSectionCard(
+                    title: "Cloud Synchronization",
+                    footer: "Synchronizes deck structures and scheduling metadata without support for media files."
+                ) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 12) {
+                            statusIcon
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(statusTitle)
+                                    .font(.headline)
+                                Text(statusSubtitle)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Spacer()
+
+                            syncActionButton
                         }
-                        
-                        Spacer()
-                        
-                        syncActionButton
-                    }
-                    
-                    if case .syncing = syncStatus {
-                        ProgressView(value: syncProgress, total: 1.0)
-                            .progressViewStyle(.linear)
-                            .tint(.accentColor)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
+
+                        if case .syncing = syncStatus {
+                            ProgressView(value: syncProgress, total: 1.0)
+                                .progressViewStyle(.linear)
+                                .tint(.accentColor)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
                     }
                 }
-                .padding(.vertical, 4)
-            } header: {
-                Text("Cloud Synchronization")
-            } footer: {
-                Text("Synchronizes deck structures and scheduling metadata without support for media files.")
-            }
-            
-            Section {
-                MetricRow(
-                    icon: "arrow.down.circle.fill",
-                    iconColor: .blue,
-                    title: "Cards Added",
-                    count: metrics.added
-                )
-                
-                MetricRow(
-                    icon: "arrow.up.circle.fill",
-                    iconColor: .green,
-                    title: "Reviews Uploaded",
-                    count: metrics.reviewed
-                )
-                
-                MetricRow(
-                    icon: "trash.circle.fill",
-                    iconColor: .orange,
-                    title: "Cards Removed",
-                    count: metrics.deleted
-                )
-            } header: {
-                Text("Last Synchronization Activity")
-            }
-            
-            Section {
-                LabeledContent {
-                    Text(loginEmail ?? "Unknown Account")
-                        .foregroundStyle(.secondary)
-                } label: {
-                    Label("Signed-in Account", systemImage: "person.crop.circle")
-                }
-                
-                Button(role: .destructive) {
-                    isShowingSignOutConfirmation = true
-                } label: {
-                    HStack {
-                        Spacer()
-                        Text("Sign Out")
-                        Spacer()
+
+                PageSectionCard(title: "Last Synchronization Activity") {
+                    VStack(spacing: 12) {
+                        MetricRow(
+                            icon: "arrow.down.circle.fill",
+                            iconColor: .blue,
+                            title: "Cards Added",
+                            count: metrics.added
+                        )
+
+                        MetricRow(
+                            icon: "arrow.up.circle.fill",
+                            iconColor: .green,
+                            title: "Reviews Uploaded",
+                            count: metrics.reviewed
+                        )
+
+                        MetricRow(
+                            icon: "trash.circle.fill",
+                            iconColor: .orange,
+                            title: "Cards Removed",
+                            count: metrics.deleted
+                        )
                     }
                 }
-            } header: {
-                Text("Account")
+
+                PageSectionCard(title: "Account") {
+                    LabeledContent {
+                        Text(loginEmail ?? "Unknown Account")
+                            .foregroundStyle(.secondary)
+                    } label: {
+                        Label("Signed-in Account", systemImage: "person.crop.circle")
+                    }
+
+                    Button(role: .destructive) {
+                        isShowingSignOutConfirmation = true
+                    } label: {
+                        HStack {
+                            Spacer()
+                            Text("Sign Out")
+                            Spacer()
+                        }
+                    }
+                }
             }
         }
-        .formStyle(.grouped)
     }
     
     @ViewBuilder

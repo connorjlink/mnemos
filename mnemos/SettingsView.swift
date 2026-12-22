@@ -11,9 +11,13 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    
-                    header
+                PageContent {
+                    PageHeaderCard(
+                        icon: "gear",
+                        title: "Settings",
+                        subtitle: "Manage Mnemos application settings.",
+                        iconColor: .gray
+                    )
 
                     settingsSection(
                         title: "Information",
@@ -37,41 +41,9 @@ struct SettingsView: View {
                         ]
                     )
                 }
-                .padding(24)
-                .frame(maxWidth: 650)
-                .frame(maxWidth: .infinity)
             }
             .navigationTitle("General")
         }
-    }
-
-    private var header: some View {
-        HStack(spacing: 16) {
-
-            Image(systemName: "gear")
-                .font(.system(size: 34))
-                .foregroundStyle(.white)
-                .frame(width: 64, height: 64)
-                .background(
-                    Color.gray.gradient,
-                    in: RoundedRectangle(cornerRadius: 14)
-                )
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Settings")
-                    .font(.title2)
-                    .fontWeight(.semibold)
-                Text("Manage Mnemos application settings.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 0)
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.5))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     private func settingsSection(
@@ -136,18 +108,14 @@ struct SettingDetailView: View {
     @State private var enabled = true
 
     var body: some View {
-        Form {
-            Section {
-                Toggle("Enable \(title)", isOn: $enabled)
-            } header: {
-                Text(title)
-            } footer: {
-                Text(description)
+        ScrollView {
+            PageContent {
+                PageSectionCard(title: title, footer: description) {
+                    Toggle("Enable \(title)", isOn: $enabled)
+                }
             }
         }
-        .formStyle(.grouped)
         .navigationTitle(title)
-        .frame(maxWidth: 600)
     }
 }
 
