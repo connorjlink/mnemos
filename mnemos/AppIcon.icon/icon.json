@@ -1,15 +1,28 @@
 {
-  "fill" : {
-    "linear-gradient" : [
-      "display-p3:0.42873,0.15471,0.68060,1.00000",
-      "display-p3:0.30563,0.00000,0.54094,1.00000"
-    ]
-  },
+  "fill-specializations" : [
+    {
+      "value" : {
+        "linear-gradient" : [
+          "display-p3:0.42873,0.15471,0.68060,1.00000",
+          "display-p3:0.30563,0.00000,0.54094,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance" : "dark",
+      "value" : {
+        "linear-gradient" : [
+          "display-p3:0.42873,0.15471,0.68060,1.00000",
+          "display-p3:0.30563,0.00000,0.54094,1.00000"
+        ]
+      }
+    }
+  ],
   "groups" : [
     {
       "layers" : [
         {
-          "blend-mode" : "plus-lighter",
+          "blend-mode" : "normal",
           "fill" : "automatic",
           "glass" : true,
           "image-name" : "01_archimedean.svg",

@@ -140,7 +140,7 @@ struct SynchronizationView: View {
                 }
 
                 PageSectionCard(title: "Last Synchronization Activity") {
-                    VStack(spacing: 12) {
+                    VStack(spacing: 0) {
                         MetricRow(
                             icon: "arrow.down.circle.fill",
                             iconColor: .blue,
@@ -148,12 +148,16 @@ struct SynchronizationView: View {
                             count: metrics.added
                         )
 
+                        Divider()
+
                         MetricRow(
                             icon: "arrow.up.circle.fill",
                             iconColor: .green,
                             title: "Reviews Uploaded",
                             count: metrics.reviewed
                         )
+
+                        Divider()
 
                         MetricRow(
                             icon: "trash.circle.fill",
@@ -165,34 +169,39 @@ struct SynchronizationView: View {
                 }
 
                 PageSectionCard(title: "Account") {
-                    LabeledContent {
+                    HStack(spacing: 10) {
+                        Image(systemName: "person.crop.circle")
+                            .foregroundStyle(.secondary)
+
+                        Text("Signed-in Account")
+
+                        Spacer()
+
                         Text(loginEmail ?? "Unknown Account")
                             .foregroundStyle(.secondary)
-                    } label: {
-                        Label("Signed-in Account", systemImage: "person.crop.circle")
                     }
+
+                    Divider()
 
                     Button(role: .destructive) {
                         isShowingSignOutConfirmation = true
                     } label: {
-                        HStack {
-                            Spacer()
-                            Text("Sign Out")
-                            Spacer()
-                        }
+                        Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                            .frame(maxWidth: .infinity)
                     }
+                    .buttonStyle(.bordered)
                 }
             }
         }
     }
-    
+
     @ViewBuilder
     private var statusIcon: some View {
         switch syncStatus {
         case .idle:
             Image(systemName: "icloud")
                 .font(.title2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.blue)
                 .frame(width: 32)
         case .syncing:
             Image(systemName: "arrow.triangle.2.circlepath.icloud")
@@ -318,20 +327,25 @@ private struct MetricRow: View {
     let count: Int
     
     var body: some View {
-        LabeledContent {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(iconColor)
+                .frame(width: 32, height: 32)
+                .background(iconColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+
+            Text(title)
+                .foregroundStyle(.primary)
+
+            Spacer(minLength: 12)
+
             Text("\(count)")
-                .font(.body.monospacedDigit())
-                .fontWeight(.medium)
-                .foregroundStyle(count > 0 ? .primary : .secondary)
+                .font(.body.monospacedDigit().weight(.semibold))
+                .foregroundStyle(count > 0 ? iconColor : .secondary)
                 .contentTransition(.numericText())
-        } label: {
-            Label {
-                Text(title)
-            } icon: {
-                Image(systemName: icon)
-                    .foregroundStyle(iconColor)
-            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 8)
     }
 }
 

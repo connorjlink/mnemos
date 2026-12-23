@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import AVFoundation
 
 struct SettingsView: View {
     var body: some View {
@@ -32,6 +33,8 @@ struct SettingsView: View {
                             ("Appearance", "Choose your preferred appearance."),
                         ]
                     )
+
+                    SpeechSettingsSection()
 
                     settingsSection(
                         title: "System",
@@ -97,6 +100,109 @@ struct SettingsView: View {
                     .strokeBorder(.quaternary, lineWidth: 1)
             }
         }
+    }
+}
+
+private struct SpeechSettingsSection: View {
+    @AppStorage("speech.frontLanguage") private var frontLanguage = ""
+    @AppStorage("speech.backLanguage") private var backLanguage = ""
+
+    private var installedLanguages: [SpeechLanguageOption] {
+        SpeechLanguageOptions.installed
+    }
+
+    var body: some View {
+        PageSectionCard(
+            title: "Speech",
+            footer: "Choose the installed system voice language for each side of a card."
+        ) {
+            if installedLanguages.isEmpty {
+                Text("No speech languages are installed.")
+                    .foregroundStyle(.secondary)
+            } else {
+                Picker("Front Language", selection: languageSelection(for: $frontLanguage)) {
+                    ForEach(installedLanguages) { language in
+                        Text(language.name).tag(language.identifier)
+                    }
+                }
+                .pickerStyle(.menu)
+
+                Divider()
+
+                Picker("Back Language", selection: languageSelection(for: $backLanguage)) {
+                    ForEach(installedLanguages) { language in
+                        Text(language.name).tag(language.identifier)
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+        }
+    }
+
+    private func languageSelection(for storedLanguage: Binding<String>) -> Binding<String> {
+        Binding(
+            get: {
+                SpeechLanguageOptions.selectedIdentifier(
+                    storedIdentifier: storedLanguage.wrappedValue,
+                    from: installedLanguages
+                )
+            },
+            set: { storedLanguage.wrappedValue = $0 }
+        )
+    }
+}
+
+struct SpeechLanguageOption: Identifiable {
+    let identifier: String
+    let name: String
+
+    var id: String { identifier }
+}
+
+enum SpeechLanguageOptions {
+    static var installed: [SpeechLanguageOption] {
+        let identifiers = Set(AVSpeechSynthesisVoice.speechVoices().map(\.language))
+        return identifiers
+            .map { identifier in
+                SpeechLanguageOption(
+                    identifier: identifier,
+                    name: Locale.current.localizedString(forIdentifier: identifier) ?? identifier
+                )
+            }
+            .sorted {
+                $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            }
+    }
+
+    static func selectedIdentifier(
+        storedIdentifier: String,
+        from options: [SpeechLanguageOption]
+    ) -> String {
+        guard !options.isEmpty else { return "" }
+        if options.contains(where: { $0.identifier == storedIdentifier }) {
+            return storedIdentifier
+        }
+
+        for preferredLanguage in Locale.preferredLanguages {
+            if options.contains(where: { $0.identifier == preferredLanguage }) {
+                return preferredLanguage
+            }
+
+            let languageCode = preferredLanguage
+                .replacingOccurrences(of: "_", with: "-")
+                .split(separator: "-")
+                .first
+            if let option = options.first(where: {
+                $0.identifier
+                    .replacingOccurrences(of: "_", with: "-")
+                    .split(separator: "-")
+                    .first == languageCode
+            }) {
+                return option.identifier
+            }
+        }
+
+        return options[0].identifier
     }
 }
 

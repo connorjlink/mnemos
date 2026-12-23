@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SwiftData
+import AVFoundation
 
 struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
@@ -138,8 +139,13 @@ private struct CardCount: View {
 private struct StudySessionView: View {
     let deck: StudyDeck
 
+    @AppStorage("speech.frontLanguage") private var frontSpeechLanguage = ""
+    @AppStorage("speech.backLanguage") private var backSpeechLanguage = ""
     @State private var currentIndex = 0
     @State private var isAnswerVisible = false
+    @State private var spokenFronts: Set<UUID> = []
+    @State private var spokenBacks: Set<UUID> = []
+    @State private var speechSynthesizer = AVSpeechSynthesizer()
 
     private var currentCard: StudyCard? {
         guard deck.cards.indices.contains(currentIndex) else { return nil }
@@ -161,6 +167,9 @@ private struct StudySessionView: View {
             }
         }
         .navigationTitle(deck.name)
+        .onDisappear {
+            speechSynthesizer.stopSpeaking(at: .immediate)
+        }
     }
 
     private func studyCardView(_ card: StudyCard) -> some View {
@@ -212,6 +221,17 @@ private struct StudySessionView: View {
         .padding(24)
         .frame(maxWidth: PageLayout.contentMaxWidth)
         .frame(maxWidth: .infinity)
+        .onAppear {
+            speakFrontIfNeeded(for: card)
+        }
+        .onChange(of: card.id) { _, _ in
+            speakFrontIfNeeded(for: card)
+        }
+        .onChange(of: isAnswerVisible) { _, isVisible in
+            if isVisible {
+                speakBackIfNeeded(for: card)
+            }
+        }
     }
 
     private var completedView: some View {
@@ -221,11 +241,43 @@ private struct StudySessionView: View {
             Text("You studied all \(deck.cards.count) cards in \(deck.name).")
         } actions: {
             Button("Study Again") {
+                spokenFronts.removeAll()
+                spokenBacks.removeAll()
                 currentIndex = 0
                 isAnswerVisible = false
             }
             .buttonStyle(.borderedProminent)
         }
+    }
+
+    private func speakFrontIfNeeded(for card: StudyCard) {
+        guard spokenFronts.insert(card.id).inserted else { return }
+        speak(card.front, languageIdentifier: selectedLanguage(for: frontSpeechLanguage))
+    }
+
+    private func speakBackIfNeeded(for card: StudyCard) {
+        guard spokenBacks.insert(card.id).inserted else { return }
+        speak(card.back, languageIdentifier: selectedLanguage(for: backSpeechLanguage))
+    }
+
+    private func selectedLanguage(for storedIdentifier: String) -> String {
+        SpeechLanguageOptions.selectedIdentifier(
+            storedIdentifier: storedIdentifier,
+            from: SpeechLanguageOptions.installed
+        )
+    }
+
+    private func speak(_ text: String, languageIdentifier: String) {
+        guard !text.isEmpty,
+              !languageIdentifier.isEmpty,
+              let voice = AVSpeechSynthesisVoice(language: languageIdentifier) else {
+            return
+        }
+
+        speechSynthesizer.stopSpeaking(at: .immediate)
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = voice
+        speechSynthesizer.speak(utterance)
     }
 }
 
