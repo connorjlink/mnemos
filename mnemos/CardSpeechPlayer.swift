@@ -1,4 +1,5 @@
 import AVFoundation
+import Foundation
 import MediaPlayer
 
 @MainActor
@@ -50,7 +51,7 @@ final class CardSpeechPlayer: NSObject, @preconcurrency AVSpeechSynthesizerDeleg
         languageIdentifier: String,
         title: String,
         artist: String
-    ) throws {
+    ) async throws {
         finishSession()
         guard !text.isEmpty else { return }
         guard !languageIdentifier.isEmpty,
@@ -59,9 +60,8 @@ final class CardSpeechPlayer: NSObject, @preconcurrency AVSpeechSynthesizerDeleg
         }
 
         #if os(iOS)
-        let audioSession = AVAudioSession.sharedInstance()
-        try audioSession.setCategory(.playback, mode: .spokenAudio)
-        try audioSession.setActive(true)
+        try await activateAudioSession()
+        try Task.checkCancellation()
         #endif
 
         isPaused = false
@@ -82,6 +82,17 @@ final class CardSpeechPlayer: NSObject, @preconcurrency AVSpeechSynthesizerDeleg
         updatePlaybackCommands()
         synthesizer.speak(utterance)
     }
+
+    #if os(iOS)
+    private func activateAudioSession() async throws {
+        try await Task.detached(priority: .userInitiated) {
+            let audioSession = AVAudioSession.sharedInstance()
+            try audioSession.setCategory(.playback, mode: .spokenAudio)
+            try audioSession.setActive(true)
+        }
+        .value
+    }
+    #endif
 
     func updateNavigationAvailability(canGoPrevious: Bool, canGoNext: Bool) {
         let commands = MPRemoteCommandCenter.shared()

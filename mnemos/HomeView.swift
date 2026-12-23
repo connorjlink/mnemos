@@ -9,6 +9,10 @@ import SwiftUI
 import SwiftData
 import AVFoundation
 import MediaPlayer
+#if os(iOS)
+import ActivityKit
+import UIKit
+#endif
 
 struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
@@ -138,15 +142,24 @@ private struct CardCount: View {
 }
 
 private struct StudySessionView: View {
+    @Environment(\.scenePhase) private var scenePhase
     let deck: StudyDeck
 
     @AppStorage("speech.frontLanguage") private var frontSpeechLanguage = ""
     @AppStorage("speech.backLanguage") private var backSpeechLanguage = ""
+    @State private var studySessionID = UUID()
     @State private var currentIndex = 0
     @State private var isAnswerVisible = false
     @State private var speechPlayer = CardSpeechPlayer()
-    @State private var speechErrorMessage = ""
-    @State private var isShowingSpeechError = false
+    @State private var speechTask: Task<Void, Never>?
+    @State private var studyErrorTitle = "Unable to Play Speech"
+    @State private var studyErrorMessage = ""
+    @State private var isShowingStudyError = false
+    #if os(iOS)
+    @State private var liveActivity: Activity<StudyCardActivityAttributes>?
+    @State private var liveActivityUpdatesTask: Task<Void, Never>?
+    @State private var handledActivityActionID: UUID?
+    #endif
 
     private var currentCard: StudyCard? {
         guard deck.cards.indices.contains(currentIndex) else { return nil }
@@ -170,17 +183,34 @@ private struct StudySessionView: View {
         .navigationTitle(deck.name)
         .onAppear {
             installRemoteCommands()
+            startLiveActivityForCurrentSessionIfNeeded()
             if currentCard != nil {
                 speakCurrentSide()
             }
         }
         .onDisappear {
+            speechTask?.cancel()
+            speechTask = nil
+            endLiveActivity()
             speechPlayer.shutdown()
         }
-        .alert("Unable to Play Speech", isPresented: $isShowingSpeechError) {
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                reconcileLiveActivityAction()
+                #if os(iOS)
+                startLiveActivityForCurrentSessionIfNeeded()
+                #endif
+            }
+        }
+        #if os(iOS)
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            startLiveActivityForCurrentSessionIfNeeded()
+        }
+        #endif
+        .alert(studyErrorTitle, isPresented: $isShowingStudyError) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(speechErrorMessage)
+            Text(studyErrorMessage)
         }
     }
 
@@ -243,6 +273,7 @@ private struct StudySessionView: View {
             Button("Study Again") {
                 currentIndex = 0
                 isAnswerVisible = false
+                updateLiveActivity()
                 speakCurrentSide()
             }
             .buttonStyle(.borderedProminent)
@@ -261,18 +292,24 @@ private struct StudySessionView: View {
     private func showAnswer() {
         guard !isAnswerVisible else { return }
         isAnswerVisible = true
+        updateLiveActivity()
         speakCurrentSide()
     }
 
     private func advanceToNextCard() {
+        speechTask?.cancel()
+        speechTask = nil
         guard currentIndex + 1 < deck.cards.count else {
             currentIndex = deck.cards.count
+            isAnswerVisible = false
+            updateLiveActivity()
             speechPlayer.finishSession()
             return
         }
 
         currentIndex += 1
         isAnswerVisible = false
+        updateLiveActivity()
         speakCurrentSide()
     }
 
@@ -286,6 +323,7 @@ private struct StudySessionView: View {
             return
         }
 
+        updateLiveActivity()
         speakCurrentSide()
     }
 
@@ -299,6 +337,7 @@ private struct StudySessionView: View {
             return
         }
 
+        updateLiveActivity()
         speakCurrentSide()
     }
 
@@ -307,22 +346,30 @@ private struct StudySessionView: View {
         let sideTitle = isAnswerVisible ? "Back" : "Front"
         let text = isAnswerVisible ? card.back : card.front
         let storedLanguage = isAnswerVisible ? backSpeechLanguage : frontSpeechLanguage
+        let cardNumber = currentIndex + 1
         let languageIdentifier = SpeechLanguageOptions.selectedIdentifier(
             storedIdentifier: storedLanguage,
             from: SpeechLanguageOptions.installed
         )
 
-        do {
-            try speechPlayer.speak(
-                text: text,
-                languageIdentifier: languageIdentifier,
-                title: "Card \(currentIndex + 1) · \(sideTitle)",
-                artist: deck.name
-            )
-            updateTrackNavigationAvailability()
-        } catch {
-            speechErrorMessage = error.localizedDescription
-            isShowingSpeechError = true
+        speechTask?.cancel()
+        speechTask = Task { @MainActor in
+            do {
+                try Task.checkCancellation()
+                try await speechPlayer.speak(
+                    text: text,
+                    languageIdentifier: languageIdentifier,
+                    title: "Card \(cardNumber) · \(sideTitle)",
+                    artist: deck.name
+                )
+                guard !Task.isCancelled else { return }
+                updateTrackNavigationAvailability()
+            } catch {
+                guard !Task.isCancelled else { return }
+                studyErrorTitle = "Unable to Play Speech"
+                studyErrorMessage = error.localizedDescription
+                isShowingStudyError = true
+            }
         }
     }
 
@@ -332,6 +379,140 @@ private struct StudySessionView: View {
             canGoNext: !isAnswerVisible || currentIndex + 1 < deck.cards.count
         )
     }
+
+    private func startLiveActivityForCurrentSessionIfNeeded() {
+        #if os(iOS)
+        guard currentCard != nil,
+              scenePhase == .active,
+              UIApplication.shared.applicationState == .active,
+              liveActivity == nil else {
+            return
+        }
+
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            studyErrorTitle = "Live Activities Disabled"
+            studyErrorMessage = """
+                Enable Live Activities for Mnemos in Settings to see your study session on the Lock Screen.
+                """
+            isShowingStudyError = true
+            return
+        }
+
+        handledActivityActionID = nil
+        let attributes = StudyCardActivityAttributes(
+            sessionID: studySessionID,
+            deckName: deck.name
+        )
+        guard let state = liveActivityContentState() else { return }
+        let content = ActivityContent(state: state, staleDate: nil)
+
+        do {
+            let activity = try Activity.request(
+                attributes: attributes,
+                content: content,
+                pushType: nil
+            )
+            liveActivity = activity
+            observeLiveActivity(activity)
+        } catch {
+            guard UIApplication.shared.applicationState == .active else { return }
+            studyErrorTitle = "Unable to Start Live Activity"
+            studyErrorMessage = error.localizedDescription
+            isShowingStudyError = true
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    private func liveActivityContentState() -> StudyCardActivityAttributes.ContentState? {
+        if let currentCard {
+            return StudyCardActivityAttributes.ContentState(
+                cardID: currentCard.id,
+                cardIndex: currentIndex,
+                totalCards: deck.cards.count,
+                frontText: currentCard.front,
+                backText: currentCard.back,
+                isAnswerVisible: isAnswerVisible,
+                isSessionComplete: false,
+                submittedActionID: nil,
+                rating: nil
+            )
+        }
+
+        guard let lastCard = deck.cards.last else { return nil }
+        return StudyCardActivityAttributes.ContentState(
+            cardID: lastCard.id,
+            cardIndex: currentIndex,
+            totalCards: deck.cards.count,
+            frontText: "",
+            backText: "",
+            isAnswerVisible: false,
+            isSessionComplete: true,
+            submittedActionID: nil,
+            rating: nil
+        )
+    }
+
+    private func updateLiveActivity() {
+        guard let liveActivity,
+              let state = liveActivityContentState() else {
+            return
+        }
+
+        let content = ActivityContent(state: state, staleDate: nil)
+        Task {
+            await liveActivity.update(content)
+        }
+    }
+    #endif
+
+    private func endLiveActivity() {
+        #if os(iOS)
+        liveActivityUpdatesTask?.cancel()
+        liveActivityUpdatesTask = nil
+        guard let liveActivity else { return }
+        self.liveActivity = nil
+        Task {
+            await liveActivity.end(nil, dismissalPolicy: .immediate)
+        }
+        #endif
+    }
+
+    private func observeLiveActivity(_ activity: Activity<StudyCardActivityAttributes>) {
+        liveActivityUpdatesTask?.cancel()
+        liveActivityUpdatesTask = Task { @MainActor in
+            for await content in activity.contentUpdates {
+                guard !Task.isCancelled else { return }
+                handleLiveActivityAction(content.state, from: activity)
+            }
+        }
+    }
+
+    private func reconcileLiveActivityAction() {
+        #if os(iOS)
+        guard let liveActivity else { return }
+        handleLiveActivityAction(liveActivity.content.state, from: liveActivity)
+        #endif
+    }
+
+    #if os(iOS)
+    private func handleLiveActivityAction(
+        _ state: StudyCardActivityAttributes.ContentState,
+        from activity: Activity<StudyCardActivityAttributes>
+    ) {
+        guard let actionID = state.submittedActionID,
+              actionID != handledActivityActionID,
+              activity.attributes.sessionID == studySessionID,
+              !state.isSessionComplete,
+              currentCard?.id == state.cardID,
+              isAnswerVisible else {
+            return
+        }
+
+        handledActivityActionID = actionID
+        advanceToNextCard()
+    }
+    #endif
 }
 
 #Preview {
